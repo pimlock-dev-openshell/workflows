@@ -33,6 +33,16 @@ The workflows expect these files at the root of an extension repository:
 | `Dockerfile` | Builds the image. It accepts a `VERSION` build argument. |
 | `deploy/registration.toml` | The gateway registration, with `${ENDPOINT}` for the service address. |
 | `test/compat.sh` | Checks that run against a released gateway. `actions/compat/compat.sh` documents its environment. |
+| `.github/CODEOWNERS` | `*` owned by the extension's maintainers team, and `/.github/` owned by `core-maintainers`. |
+
+## Who reviews CI changes
+
+Every job runs on the organization's runners, under its Actions policy, and the release job holds a token that can push images and create releases. So core maintainers review every change under `.github/` in an extension repository: the workflows that call these, and `CODEOWNERS` itself. The extension's maintainers review everything else.
+
+That review only protects what the workflow files control: triggers, permissions, runners, timeouts, and which actions run. Jobs also run the extension's own code (`make check`, the `Dockerfile`, `test/compat.sh`), which its maintainers own. So these workflows keep tokens away from that code:
+
+- CI jobs get a read-only token, and `actions/checkout` does not keep it in `.git/config`.
+- The release builds and checks the image in a job with a read-only token. A separate publish job holds the write token, pushes the saved image, and runs none of the extension's code.
 
 ## Running the scripts locally
 
