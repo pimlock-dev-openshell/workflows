@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+name: DCO
+description: Require a Signed-off-by trailer from the author of every commit in a range.
+inputs:
+  base:
+    description: Commit before the first commit to check, such as the pull request base.
+    required: true
+  head:
+    description: Last commit to check, such as the pull request head.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        HEAD: ${{ inputs.head }}
+      run: '"$GITHUB_ACTION_PATH/dco.sh" "$BASE" "$HEAD"'

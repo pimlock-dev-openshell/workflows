@@ -1,0 +1,73 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Reusable OpenShell bump for one extension repository. It pins a new
+# OpenShell release, syncs proto/, and opens a pull request. Pull requests
+# that GITHUB_TOKEN opens don't trigger pull_request workflows, so the job
+# dispatches the caller's ci.yml on the branch instead. The caller grants
+# contents: write, pull-requests: write, and actions: write.
+
+name: Bump OpenShell
+
+on:
+  workflow_call:
+    inputs:
+      openshell-version:
+        description: OpenShell release to pin, such as 0.1.13.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  bump:
+    name: Bump OpenShell
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+
+      - name: Pin the release
+        env:
+          VERSION: ${{ inputs.openshell-version }}
+        run: |
+          VERSION="${VERSION#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::expected a stable release such as 0.1.13, got $VERSION"
+            exit 1
+          fi
+          printf '%s\n' "$VERSION" >.openshell-version
+
+      - uses: pimlock-dev-openshell/workflows/actions/protos@main
+        with:
+          mode: sync
+
+      - name: Open the pull request
+        env:
+          VERSION: ${{ inputs.openshell-version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${VERSION#v}"
+          if git diff --quiet && [[ -z "$(git status --porcelain)" ]]; then
+            echo "already pinned to OpenShell $VERSION"
+            exit 0
+          fi
+          branch="bump/openshell-v$VERSION"
+          git switch -c "$branch"
+          git add -A
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --signoff -m "chore: build against OpenShell $VERSION"
+          git push --force origin "$branch"
+          if [[ -z "$(gh pr list --head "$branch" --json number --jq '.[].number')" ]]; then
+            gh pr create --head "$branch" --title "chore: build against OpenShell $VERSION" \
+              --body "Pins OpenShell $VERSION and syncs proto/. Opened by the Bump OpenShell workflow."
+          fi
+          gh workflow run ci.yml --ref "$branch"

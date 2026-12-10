@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Extension compatibility check
+description: Run the extension's image against a released OpenShell gateway, then the extension's test/compat.sh.
+inputs:
+  openshell-version:
+    description: OpenShell release to test against. Empty uses .openshell-version.
+    default: ""
+  image:
+    description: Image to test, such as a release candidate. Empty builds the Dockerfile.
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        OPENSHELL_VERSION: ${{ inputs.openshell-version }}
+        EXTENSION_IMAGE: ${{ inputs.image }}
+      run: |
+        [[ -n "$OPENSHELL_VERSION" ]] || unset OPENSHELL_VERSION
+        [[ -n "$EXTENSION_IMAGE" ]] || unset EXTENSION_IMAGE
+        "$GITHUB_ACTION_PATH/compat.sh"

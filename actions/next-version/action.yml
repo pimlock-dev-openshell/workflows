@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Next extension version
+description: Compute the next vX.Y.N version from .openshell-version and existing tags.
+outputs:
+  version:
+    description: Next version without the leading v, such as 0.1.0.
+    value: ${{ steps.next.outputs.version }}
+  line:
+    description: OpenShell minor line the version belongs to, such as 0.1.
+    value: ${{ steps.next.outputs.line }}
+runs:
+  using: composite
+  steps:
+    - id: next
+      shell: bash
+      run: |
+        version="$("$GITHUB_ACTION_PATH/next-version.sh")"
+        echo "version=$version" >>"$GITHUB_OUTPUT"
+        echo "line=${version%.*}" >>"$GITHUB_OUTPUT"

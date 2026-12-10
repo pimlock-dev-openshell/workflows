@@ -1,0 +1,88 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Reusable release for one extension repository. It computes the next vX.Y.N
+# from .openshell-version and existing tags, builds the image, runs the
+# compatibility check against that image, pushes it to ghcr.io, and creates
+# the tag and GitHub release. The caller grants contents: write and
+# packages: write.
+
+name: Extension release
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: next
+        uses: pimlock-dev-openshell/workflows/actions/next-version@main
+
+      - id: image
+        name: Build the image
+        env:
+          VERSION: ${{ steps.next.outputs.version }}
+          LINE: ${{ steps.next.outputs.line }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          image="ghcr.io/${REPOSITORY,,}"
+          docker build \
+            --build-arg "VERSION=$VERSION" \
+            --label "org.opencontainers.image.source=https://github.com/$REPOSITORY" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            -t "$image:$VERSION" -t "$image:$LINE" .
+          echo "image=$image" >>"$GITHUB_OUTPUT"
+
+      - name: Compatibility check of the release image
+        uses: pimlock-dev-openshell/workflows/actions/compat@main
+        with:
+          image: ${{ steps.image.outputs.image }}:${{ steps.next.outputs.version }}
+
+      - id: push
+        name: Push the image
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+          VERSION: ${{ steps.next.outputs.version }}
+          LINE: ${{ steps.next.outputs.line }}
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          docker push "$IMAGE:$VERSION"
+          docker push "$IMAGE:$LINE"
+          digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$VERSION")"
+          echo "digest=${digest#*@}" >>"$GITHUB_OUTPUT"
+
+      - name: Tag and release
+        env:
+          IMAGE: ${{ steps.image.outputs.image }}
+          VERSION: ${{ steps.next.outputs.version }}
+          LINE: ${{ steps.next.outputs.line }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pinned="$(tr -d '[:space:]' <.openshell-version)"
+          notes="$(mktemp)"
+          cat >"$notes" <<EOF
+          Works with OpenShell $LINE.x. The compatibility check passed against OpenShell $pinned.
+
+          Image: \`$IMAGE@$DIGEST\`
+
+          Also tagged \`$IMAGE:$VERSION\` and \`$IMAGE:$LINE\`.
+          EOF
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file "$notes"

@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Extension protos
+description: Check or sync proto/ against the OpenShell release in .openshell-version.
+inputs:
+  mode:
+    description: "check: fail when proto/ differs from the pinned release. sync: overwrite proto/."
+    default: check
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+      run: |
+        case "$MODE" in
+          check) "$GITHUB_ACTION_PATH/protos.sh" --check ;;
+          sync) "$GITHUB_ACTION_PATH/protos.sh" ;;
+          *) echo "::error::unknown mode: $MODE"; exit 1 ;;
+        esac

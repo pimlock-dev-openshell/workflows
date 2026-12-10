@@ -1,0 +1,84 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+# Reusable CI for one extension repository. The repository root holds
+# extension.toml, .openshell-version, proto/, a Makefile with a check target,
+# a Dockerfile, deploy/registration.toml, and test/compat.sh.
+
+name: Extension CI
+
+on:
+  workflow_call:
+    inputs:
+      openshell-version:
+        description: OpenShell release to test against. Empty uses .openshell-version.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      language: ${{ steps.metadata.outputs.language }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: metadata
+        name: Read extension.toml
+        run: |
+          python3 -I - <<'EOF' >>"$GITHUB_OUTPUT"
+          import tomllib
+
+          with open("extension.toml", "rb") as file:
+              metadata = tomllib.load(file)
+          for key in ("name", "kind", "language", "port"):
+              if key not in metadata:
+                  raise SystemExit(f"extension.toml is missing {key}")
+          if metadata["language"] not in ("python", "rust"):
+              raise SystemExit(f"unsupported language: {metadata['language']}")
+          print(f"language={metadata['language']}")
+          EOF
+
+      - name: Protos match the pinned OpenShell release
+        uses: pimlock-dev-openshell/workflows/actions/protos@main
+
+      - name: Shell scripts
+        run: shellcheck test/*.sh
+
+  build:
+    name: Build
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - if: needs.checks.outputs.language == 'python'
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+
+      # Rust toolchains come from rust-toolchain.toml through the runner's rustup.
+      - name: Lint and test
+        run: make check
+
+  compatibility:
+    name: Compatibility
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pimlock-dev-openshell/workflows/actions/compat@main
+        with:
+          openshell-version: ${{ inputs.openshell-version }}
