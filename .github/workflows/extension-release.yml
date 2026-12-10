@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-# Reusable release for one extension repository. It computes the next vX.Y.N
+# Reusable release for one project repository. It computes the next vX.Y.N
 # from .openshell-version and existing tags, builds the image, runs the
 # compatibility check against that image, pushes it to ghcr.io, and creates
 # the tag and GitHub release. The caller grants contents: write and

@@ -1,6 +1,6 @@
 # Shared workflows
 
-Reusable workflows and actions for the extension repositories in this organization. Every extension repository calls them from its own `ci.yml`, `release.yml`, and `bump-openshell.yml`, so a fix here reaches every extension without a pull request to each one.
+Reusable workflows and actions for the project repositories in this organization. Every project repository calls them from its own `ci.yml`, `release.yml`, and `bump-openshell.yml`, so a fix here reaches every project without a pull request to each one.
 
 ## Reusable workflows
 
@@ -17,36 +17,38 @@ Reusable workflows and actions for the extension repositories in this organizati
 | --- | --- |
 | `actions/dco` | The DCO check behind `dco.yml`. |
 | `actions/protos` | Checks or syncs `proto/` against `.openshell-version`. |
-| `actions/compat` | Runs the extension's image against released OpenShell binaries, then the extension's `test/compat.sh`. |
+| `actions/compat` | Runs the project's image against released OpenShell binaries, then the project's `test/compat.sh`. |
 | `actions/next-version` | Prints the next `vX.Y.N` from `.openshell-version` and existing tags. |
 
-## Extension repository contract
+## Project repository contract
 
-The workflows expect these files at the root of an extension repository:
+A project is one repository built around one use case. It can hold several extensions, such as a supervisor middleware and a gateway interceptor, in any mix of languages. The workflows build one image per repository and start it with one port, so today that image serves every extension from one gRPC server, and `deploy/registration.toml` registers each one.
+
+The workflows expect these files at the root of a project repository:
 
 | File | Purpose |
 | --- | --- |
-| `extension.toml` | `name`, `kind`, `language` (`python` or `rust`), and the gRPC `port` the container serves. |
-| `.openshell-version` | The OpenShell release the extension builds and tests against. Its minor line sets the extension's version line. |
+| `extension.toml` | `name`, and the gRPC `port` the container serves. |
+| `.openshell-version` | The OpenShell release the project builds and tests against. Its minor line sets the project's version line. |
 | `proto/` | Protos copied from that release by `actions/protos/protos.sh`. |
-| `Makefile` | A `check` target that lints and tests. |
+| `Makefile` | A `check` target that lints and tests. CI installs uv when the repository has a `uv.lock`, and Rust from `rust-toolchain.toml`. |
 | `Dockerfile` | Builds the image. It accepts a `VERSION` build argument. |
 | `deploy/registration.toml` | The gateway registration, with `${ENDPOINT}` for the service address. |
 | `test/compat.sh` | Checks that run against a released gateway. `actions/compat/compat.sh` documents its environment. |
-| `.github/CODEOWNERS` | `*` owned by the extension's maintainers team, and `/.github/` owned by `core-maintainers`. |
+| `.github/CODEOWNERS` | `*` owned by the project's maintainers team, and `/.github/` owned by `core-maintainers`. |
 
 ## Who reviews CI changes
 
-Every job runs on the organization's runners, under its Actions policy, and the release job holds a token that can push images and create releases. So core maintainers review every change under `.github/` in an extension repository: the workflows that call these, and `CODEOWNERS` itself. The extension's maintainers review everything else.
+Every job runs on the organization's runners, under its Actions policy, and the release job holds a token that can push images and create releases. So core maintainers review every change under `.github/` in a project repository: the workflows that call these, and `CODEOWNERS` itself. The project's maintainers review everything else.
 
-That review only protects what the workflow files control: triggers, permissions, runners, timeouts, and which actions run. Jobs also run the extension's own code (`make check`, the `Dockerfile`, `test/compat.sh`), which its maintainers own. So these workflows keep tokens away from that code:
+That review only protects what the workflow files control: triggers, permissions, runners, timeouts, and which actions run. Jobs also run the project's own code (`make check`, the `Dockerfile`, `test/compat.sh`), which its maintainers own. So these workflows keep tokens away from that code:
 
 - CI jobs get a read-only token, and `actions/checkout` does not keep it in `.git/config`.
-- The release builds and checks the image in a job with a read-only token. A separate publish job holds the write token, pushes the saved image, and runs none of the extension's code.
+- The release builds and checks the image in a job with a read-only token. A separate publish job holds the write token, pushes the saved image, and runs none of the project's code.
 
 ## Running the scripts locally
 
-Clone this repository next to the extension and run the scripts from the extension's directory:
+Clone this repository next to the project and run the scripts from the project's directory:
 
 ```shell
 ../workflows/actions/protos/protos.sh          # sync proto/ to .openshell-version
